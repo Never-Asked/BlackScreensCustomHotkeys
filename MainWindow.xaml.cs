@@ -1,420 +1,139 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Drawing;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Forms;
 using System.Windows.Input;
-using System.Windows.Interop;
-using WindowsDisplayAPI.DisplayConfig;
+using Forms = System.Windows.Forms;
 
-namespace BlackScreensWPF
+namespace BlackScreens.CustomHotkeys
 {
-    /// <summary>
-    /// Logique d'interaction pour MainWindow.xaml
-    /// </summary>
     public partial class MainWindow : Window
     {
-        private event EventHandler Resized;
+        private AppSettings _settings;
+        private HotkeyManager _manager;
+        private readonly Dictionary<int,BlackoutWindow> _blackouts=new Dictionary<int,BlackoutWindow>();
+        private Button _captureButton;
+        private string _captureTarget;
+        private Forms.NotifyIcon _trayIcon;
+        private bool _allowExit;
+        private bool _loaded;
 
         public MainWindow()
         {
-            CommonData.dataInstance.LogToFile.Debug("MainWindow()");
             InitializeComponent();
-            this.tbTitle.Text = "BlackScreens 1.14";
-            CommonData.dataInstance.LogToFile.Info("MainWindow() "+ this.tbTitle.Text + " launching");
-            this.DataContext = CommonData.dataInstance;
-            notifyIcon.TrayLeftMouseDown += NotifyIcon_TrayLeftMouseDown;
-            refreshMainWindowCurrentScreen();
-            updateScreenNames();
+            Loaded+=OnLoaded;
+            Closing+=OnClosing;
+            Closed+=OnClosed;
+            StateChanged+=OnStateChanged;
+            PreviewKeyDown+=OnPreviewKeyDown;
         }
 
-        /// <summary>
-        /// Refresh name of the current param window screen
-        /// </summary>
-        public void refreshMainWindowCurrentScreen()
+        private void OnLoaded(object sender,RoutedEventArgs e)
         {
-            CommonData.dataInstance.LogToFile.Debug("refreshMainWindowCurrentScreen()");
-            System.Windows.Interop.WindowInteropHelper wih = new System.Windows.Interop.WindowInteropHelper(this);
-            Screen currentScreen = Screen.FromHandle(wih.Handle);
-            CommonData.dataInstance.ParamsScreenDeviceName = currentScreen.DeviceName;
+            _settings=SettingsStore.Load();
+            HideCursorCheckBox.IsChecked=_settings.HideCursor;
+            MinimizeToTrayCheckBox.IsChecked=_settings.MinimizeToTray;
+            StartMinimizedCheckBox.IsChecked=_settings.StartMinimized;
+            BuildScreenRows();
+            RefreshLabels();
+            _manager=new HotkeyManager(this);
+            ApplyHotkeys();
+            CreateTrayIcon();
+            _loaded=true;
+            if(_settings.StartMinimized) HideToTray();
         }
 
-        private void NotifyIcon_TrayLeftMouseDown(object sender, RoutedEventArgs e)
+        private void CreateTrayIcon()
         {
-            if (this.WindowState == WindowState.Minimized)
+            var menu=new Forms.ContextMenuStrip();
+            menu.Items.Add("Открыть",null,(s,e)=>ShowFromTray());
+            menu.Items.Add(new Forms.ToolStripSeparator());
+            menu.Items.Add("Выход",null,(s,e)=>ExitApplication());
+            _trayIcon=new Forms.NotifyIcon
             {
-                showWindow();
-            }
-            else
+                Text="BlackScreens Custom Hotkeys",
+                Icon=SystemIcons.Application,
+                Visible=true,
+                ContextMenuStrip=menu
+            };
+            _trayIcon.DoubleClick+=(s,e)=>ShowFromTray();
+        }
+
+        private void ShowFromTray()
+        {
+            Dispatcher.Invoke(()=>
             {
-                minimizeWindow();
-            }
+                Show();
+                WindowState=WindowState.Normal;
+                Activate();
+                Topmost=true;
+                Topmost=false;
+                Focus();
+            });
         }
 
-        public void minimizeWindow()
+        private void HideToTray()
         {
-            this.WindowState = WindowState.Minimized;
-            this.ShowInTaskbar = false;
+            Hide();
+            ShowInTaskbar=false;
         }
 
-        /// <summary>
-        /// Update all screens names on application launch, and handle visibility of information on params window
-        /// </summary>
-        public void updateScreenNames()
+        private void OnStateChanged(object sender,EventArgs e)
         {
-            String setImage = BlackScreens.Properties.Resources.setImage; 
-            String stopUsingImage = BlackScreens.Properties.Resources.stopUsingImage;
-            CommonData.dataInstance.LogToFile.Debug("updateScreenNames()");
-            if (Screen.AllScreens.Length > 0)
+            if(_loaded && WindowState==WindowState.Minimized && MinimizeToTrayCheckBox.IsChecked==true)
+                HideToTray();
+            else if(WindowState!=WindowState.Minimized)
+                ShowInTaskbar=true;
+        }
+
+        private void OnClosing(object sender,CancelEventArgs e)
+        {
+            if(!_allowExit && _loaded && MinimizeToTrayCheckBox.IsChecked==true)
             {
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[0].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen1Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-                // Case of Windows not sending back any screen 1 name 
-                if (CommonData.dataInstance.Screen1Name.Length == 0)
-                {
-                    CommonData.dataInstance.Screen1Name = "No screen name";
-                }
-                // Update label for image usage, instead of black color
-                if (!String.IsNullOrEmpty(CommonData.dataInstance.ImageFileNameScreen1))
-                {
-                    tbScreen1SetImage.Text = stopUsingImage;
-                }
-                else
-                    tbScreen1SetImage.Text = setImage;
-            }
-            if (Screen.AllScreens.Length > 1)
-            {
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[1].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen2Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-                // Update label for image usage, instead of black color
-                if (!String.IsNullOrEmpty(CommonData.dataInstance.ImageFileNameScreen2))
-                {
-                    tbScreen2SetImage.Text = stopUsingImage;
-                }
-                else
-                    tbScreen2SetImage.Text = setImage;
-            }
-            if (Screen.AllScreens.Length > 2)
-            {
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[2].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen3Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-                // Update label for image usage, instead of black color
-                if (!String.IsNullOrEmpty(CommonData.dataInstance.ImageFileNameScreen3))
-                {
-                    tbScreen3SetImage.Text = stopUsingImage;
-                }
-                else
-                    tbScreen3SetImage.Text = setImage;
-            }
-            if (Screen.AllScreens.Length > 3)
-            {
-                tbScreen4Name.Visibility = Visibility.Visible;
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[3].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen4Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-            }
-            if (Screen.AllScreens.Length > 4)
-            {
-                tbScreen4Name.Visibility = Visibility.Visible;
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[4].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen5Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-            }
-            if (Screen.AllScreens.Length > 5)
-            {
-                tbScreen4Name.Visibility = Visibility.Visible;
-                PathDisplayTarget display = CommonData.dataInstance.findDisplayByScreenName(Screen.AllScreens[5].DeviceName);
-                if (display != null)
-                {
-                    CommonData.dataInstance.Screen6Name = display.FriendlyName;
-                    tbScreen1Name.GetBindingExpression(TextBlock.TextProperty).UpdateTarget();
-                }
-            }
-            tbScreen2AltKeyInfo.Visibility = (Screen.AllScreens.Length > 1) ? Visibility.Visible : Visibility.Hidden;
-            tbScreen2Name.Visibility = (Screen.AllScreens.Length > 1) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen2SetImage.Visibility = (Screen.AllScreens.Length > 1) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen3AltKeyInfo.Visibility = (Screen.AllScreens.Length > 2) ? Visibility.Visible : Visibility.Hidden;
-            tbScreen3Name.Visibility = (Screen.AllScreens.Length > 2) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen3SetImage.Visibility = (Screen.AllScreens.Length > 2) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen4AltKeyInfo.Visibility = (Screen.AllScreens.Length > 3) ? Visibility.Visible : Visibility.Hidden;
-            // Collapsed used to hide complete line (screen 4,5,6) if there is not at least 4 screens used (presume large majority of users cases!)
-            tbScreen4Name.Visibility = (Screen.AllScreens.Length > 3) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen5AltKeyInfo.Visibility = (Screen.AllScreens.Length > 4) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen5Name.Visibility = (Screen.AllScreens.Length > 4) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen6AltKeyInfo.Visibility = (Screen.AllScreens.Length > 5) ? Visibility.Visible : Visibility.Collapsed;
-            tbScreen6Name.Visibility = (Screen.AllScreens.Length > 5) ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        public void showWindow()
-        {
-            this.Topmost = true;
-            this.WindowState = WindowState.Normal;
-            this.ShowInTaskbar = true;
-            this.Show();
-            this.Activate();
-        }
-
-        private void OnMinimizeButtonClick(object sender, RoutedEventArgs e)
-        {
-            minimizeWindow();
-        }
-
-        private void OnCloseButtonClick(object sender, RoutedEventArgs e)
-        {
-            App.Current.Shutdown();
-        }
-
-        private void sOpacity_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        {
-            CommonData.dataInstance.updateAllBlackWindowParams();
-        }
-
-        private void Window_StateChanged(object sender, EventArgs e)
-        {
-            if (this.WindowState == WindowState.Normal)
-            {
-                this.Width = 800;
-                this.ShowInTaskbar = true;
-                refreshMainWindowCurrentScreen();
-            }
-            else
-                this.ShowInTaskbar = false;
-        }
-
-        private void bExit_Click(object sender, RoutedEventArgs e)
-        {
-            App.Current.Shutdown();
-        }
-
-        private void bMinimize_Click(object sender, RoutedEventArgs e)
-        {
-            this.WindowState = WindowState.Minimized;
-            this.ShowInTaskbar = false;
-        }
-
-        void MainWindow_Resized(object sender, EventArgs e)
-        {
-            // In case param Window is moved by user along different screens
-            refreshMainWindowCurrentScreen();
-        }
-
-        /// <summary>
-        /// Windows system rezized used to handle EXIT MOVE by user, which is not handle by any WPF window native event
-        /// </summary>
-        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            //const int WM_ENTERSIZEMOVE = 0x0231;
-            const int WM_EXITSIZEMOVE = 0x0232;
-
-            if (msg == WM_EXITSIZEMOVE)
-            {
-                if (Resized != null)
-                {
-                    Resized(this, EventArgs.Empty);
-                }
-            }
-
-            return IntPtr.Zero;
-        }
-
-        private void Window_Loaded(object sender, RoutedEventArgs e)
-        {
-            // Hook for windows system resized by user only on EXIT MOVE
-            // In order to have less event possible, compared to WPF native move event which launch nearly each mouse pixel move
-            HwndSource source = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
-            source.AddHook(new HwndSourceHook(WndProc));
-            this.Resized += MainWindow_Resized;
-        }
-
-        private void notifyIcon_TrayRightMouseDown(object sender, RoutedEventArgs e)
-        {
-            if (this.WindowState == WindowState.Minimized)
-            {
-                miShowHideParameters.Header = "Show Parameters";
-            }
-            else
-                miShowHideParameters.Header = "Hide Parameters";
-        }
-
-        public void toggleShowHideWindow()
-        {
-            if (this.WindowState == WindowState.Minimized)
-            {
-                showWindow();
-            }
-            else
-                minimizeWindow();
-        }
-
-        private void miShowHideParameters_Click(object sender, RoutedEventArgs e)
-        {
-            toggleShowHideWindow();
-        }
-
-        private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-        {
-            if ((e.Key == Key.Down) || (e.Key == Key.Left))
-            {
-                sOpacity.Value--;
-            }
-
-            if ((e.Key == Key.Up) || (e.Key == Key.Right))
-            {
-                sOpacity.Value++;
-            }
-            e.Handled = true;
-        }
-
-        private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
-        {
-            CommonData.dataInstance.saveUserConfigFiles();
-        }
-
-        private String debugOneScreenToString(System.Drawing.Rectangle r, String screenName, int screenNumber)
-        {
-            String txt = "";
-            txt += "Screen " + screenNumber + " : " + screenName + Environment.NewLine;
-            txt += "Left " + r.Left + " / X = " + r.X + Environment.NewLine;
-            txt += "Top " + r.Top + " / Y = " + r.Y + Environment.NewLine;
-            txt += "Right " + r.Right + " / Width = " + r.Width + Environment.NewLine;
-            txt += "Bottom " + r.Bottom + " / Height = " + r.Height + Environment.NewLine;
-            txt += "Size.Height " + r.Size.Height + " / Size.Width = " + r.Size.Width + Environment.NewLine;
-            txt += "Location.X " + r.Location.X + " / Location.Y = " + r.Location.Y + Environment.NewLine + Environment.NewLine;
-
-            return txt;
-        }
-
-        /// <summary>
-        ///  Debug all screens positioning information in ClipBoard
-        /// </summary>
-        private void debugAllScreensInClipboard()
-        {
-            String debugTxt = "";
-            if (Screen.AllScreens.Length > 0)
-            {
-                debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen1TooltipData, CommonData.dataInstance.Screen1Name, 1);
-            }
-            if (Screen.AllScreens.Length > 1)
-            {
-                debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen2TooltipData, CommonData.dataInstance.Screen2Name, 2);
-                if (Screen.AllScreens.Length > 2)
-                {
-                    debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen3TooltipData, CommonData.dataInstance.Screen3Name, 3);
-                    if (Screen.AllScreens.Length > 3)
-                    {
-                        debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen4TooltipData, CommonData.dataInstance.Screen4Name, 4);
-                        if (Screen.AllScreens.Length > 4)
-                        {
-                            debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen5TooltipData, CommonData.dataInstance.Screen5Name, 5);
-                            if (Screen.AllScreens.Length > 5)
-                            {
-                                debugTxt += debugOneScreenToString(CommonData.dataInstance.Screen6TooltipData, CommonData.dataInstance.Screen6Name, 6);
-                            }
-                        }
-                    }
-                }
-            }
-            System.Windows.Clipboard.SetText(debugTxt);
-        }
-
-        private void miAbout_Click(object sender, RoutedEventArgs e)
-        {
-            // @TODO
-            spUpdatesHistory.Visibility = Visibility.Visible;
-        }
-
-        private void tbScreen1Name_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            debugAllScreensInClipboard();
-        }
-
-        private void expUpdatesHistory_Collapsed(object sender, RoutedEventArgs e)
-        {
-            spUpdatesHistory.Visibility = Visibility.Collapsed;
-            expUpdatesHistory.IsExpanded = true;
-        }
-
-        private void Image_MouseDown(object sender, MouseButtonEventArgs e)
-        {
-            spUpdatesHistory.Visibility = spUpdatesHistory.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-         private void Hyperlink_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            Hyperlink hl = (Hyperlink)sender;
-            System.Diagnostics.Process.Start(hl.NavigateUri.AbsoluteUri);
-        }
-
-        private void cbClickThrough_Click(object sender, RoutedEventArgs e)
-        {
-            CommonData.dataInstance.updateAllBlackWindowParams();
-        }
-
-        private void cbHideOnTaskBarOnStart_Click(object sender, RoutedEventArgs e)
-        {
-            CommonData.dataInstance.updateAllBlackWindowParams();
-        }
-
-        private void changeImage(TextBlock tbImageButton, string screenName, out String imageName)
-        {
-            imageName = "";
-            if (tbImageButton.Text == "Set image")
-            {
-                System.Windows.Forms.OpenFileDialog openFileDialog = new System.Windows.Forms.OpenFileDialog();
-                openFileDialog.Filter = "Image Files (*.png;*.jpg)|*.png;*.jpg";
-                openFileDialog.Title = "Image file to use for "+ screenName;
-                if (openFileDialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                {
-                    imageName = openFileDialog.FileName;
-                    tbImageButton.Text = "Stop using image";
-                }
-            }
-            else
-            {
-                tbImageButton.Text = "Set image";
+                e.Cancel=true;
+                HideToTray();
+                StatusText.Text="Приложение продолжает работать в системном трее.";
             }
         }
 
-        private void tbScreen1SetImage_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void ExitApplication()
         {
-            String imageFileName = CommonData.dataInstance.ImageFileNameScreen1;
-            changeImage(tbScreen1SetImage, "screen 1", out imageFileName);
-            CommonData.dataInstance.ImageFileNameScreen1 = imageFileName;
-            CommonData.dataInstance.updateAllBlackWindowParams();
+            Dispatcher.Invoke(()=>
+            {
+                _allowExit=true;
+                foreach(var w in _blackouts.Values.ToList()) w.Close();
+                _blackouts.Clear();
+                Close();
+            });
         }
 
-        private void tbScreen2SetImage_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        private void OnClosed(object sender,EventArgs e)
         {
-            String imageFileName = CommonData.dataInstance.ImageFileNameScreen2;
-            changeImage(tbScreen2SetImage, "screen 2", out imageFileName);
-            CommonData.dataInstance.ImageFileNameScreen2 = imageFileName;
-            CommonData.dataInstance.updateAllBlackWindowParams();
+            _manager?.Dispose();
+            if(_trayIcon!=null)
+            {
+                _trayIcon.Visible=false;
+                _trayIcon.Dispose();
+                _trayIcon=null;
+            }
         }
 
-        private void tbScreen3SetImage_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            String imageFileName = CommonData.dataInstance.ImageFileNameScreen2;
-            changeImage(tbScreen3SetImage, "screen 3", out imageFileName);
-            CommonData.dataInstance.ImageFileNameScreen3 = imageFileName;
-            CommonData.dataInstance.updateAllBlackWindowParams();
-        }
+        private void BuildScreenRows(){ ScreensPanel.Children.Clear(); var screens=Forms.Screen.AllScreens; for(int i=0;i<screens.Length;i++){ var b=new Border{Padding=new Thickness(12),BorderBrush=System.Windows.Media.Brushes.LightGray,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Margin=new Thickness(0,0,0,8)}; var g=new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(210)}); g.Children.Add(new TextBlock{Text=$"Экран {i+1}: {screens[i].Bounds.Width}×{screens[i].Bounds.Height}",VerticalAlignment=VerticalAlignment.Center}); var btn=new Button{Name=$"ScreenHotkey{i}",Height=34,Tag=i.ToString()}; btn.Click+=HotkeyButton_Click; Grid.SetColumn(btn,1); g.Children.Add(btn); b.Child=g; ScreensPanel.Children.Add(b);} }
+        private void RefreshLabels(){ AllHotkeyButton.Content=_settings.AllScreens.ToString(); for(int i=0;i<ScreensPanel.Children.Count;i++){ var btn=((Grid)((Border)ScreensPanel.Children[i]).Child).Children.OfType<Button>().First(); btn.Content=_settings.Screens[i].ToString(); } }
+        private void HotkeyButton_Click(object sender,RoutedEventArgs e){ _captureButton=(Button)sender; _captureTarget=(string)_captureButton.Tag; _captureButton.Content="Нажми сочетание…"; _captureButton.Focus(); }
+        private void OnPreviewKeyDown(object sender,KeyEventArgs e){ if(_captureButton==null)return; e.Handled=true; Key key=e.Key==Key.System?e.SystemKey:e.Key; if(key==Key.Escape){CancelCapture();return;} if(key==Key.Back){SetCaptured(new Hotkey{Key=Key.None});return;} if(key==Key.LeftCtrl||key==Key.RightCtrl||key==Key.LeftAlt||key==Key.RightAlt||key==Key.LeftShift||key==Key.RightShift||key==Key.LWin||key==Key.RWin)return; var mods=HotkeyModifiers.None; if((Keyboard.Modifiers&ModifierKeys.Control)!=0)mods|=HotkeyModifiers.Control; if((Keyboard.Modifiers&ModifierKeys.Alt)!=0)mods|=HotkeyModifiers.Alt; if((Keyboard.Modifiers&ModifierKeys.Shift)!=0)mods|=HotkeyModifiers.Shift; if((Keyboard.Modifiers&ModifierKeys.Windows)!=0)mods|=HotkeyModifiers.Win; SetCaptured(new Hotkey{Modifiers=mods,Key=key}); }
+        private void SetCaptured(Hotkey h){ if(_captureTarget=="all")_settings.AllScreens=h; else _settings.Screens[int.Parse(_captureTarget)]=h; _captureButton=null; _captureTarget=null; RefreshLabels(); }
+        private void CancelCapture(){ _captureButton=null;_captureTarget=null;RefreshLabels(); }
+        private void Save_Click(object sender,RoutedEventArgs e){ _settings.HideCursor=HideCursorCheckBox.IsChecked==true; _settings.MinimizeToTray=MinimizeToTrayCheckBox.IsChecked==true; _settings.StartMinimized=StartMinimizedCheckBox.IsChecked==true; if(HasDuplicates()){StatusText.Text="Есть одинаковые хоткеи. Измени или очисти один из них.";return;} SettingsStore.Save(_settings); ApplyHotkeys(); StatusText.Text="Настройки сохранены и применены."; }
+        private bool HasDuplicates(){ var all=new List<string>(); if(_settings.AllScreens.Enabled)all.Add(_settings.AllScreens.Serialize()); all.AddRange(_settings.Screens.Take(Forms.Screen.AllScreens.Length).Where(h=>h.Enabled).Select(h=>h.Serialize())); return all.Count!=all.Distinct().Count(); }
+        private void ApplyHotkeys(){ _manager.Clear(); bool ok=true; int id; ok&=_manager.Register(_settings.AllScreens,ToggleAll,out id); var screens=Forms.Screen.AllScreens; for(int i=0;i<screens.Length;i++){ int n=i; ok&=_manager.Register(_settings.Screens[i],()=>ToggleScreen(n),out id);} StatusText.Text=ok?"Хоткеи активны.":"Не все хоткеи удалось зарегистрировать: сочетание занято другой программой."; }
+        private void ToggleAll(){ bool any=_blackouts.Count>0; if(any){foreach(var w in _blackouts.Values.ToList())w.Close();_blackouts.Clear();} else for(int i=0;i<Forms.Screen.AllScreens.Length;i++)ShowBlackout(i); }
+        private void ToggleScreen(int index){ if(_blackouts.TryGetValue(index,out var w)){w.Close();_blackouts.Remove(index);} else ShowBlackout(index); }
+        private void ShowBlackout(int index){ var screens=Forms.Screen.AllScreens; if(index<0||index>=screens.Length)return; var w=new BlackoutWindow(screens[index],_settings.HideCursor); w.Closed+=(s,e)=>_blackouts.Remove(index); _blackouts[index]=w; w.Show(); }
+        private void Reset_Click(object sender,RoutedEventArgs e){ _settings=new AppSettings(); HideCursorCheckBox.IsChecked=_settings.HideCursor; MinimizeToTrayCheckBox.IsChecked=_settings.MinimizeToTray; StartMinimizedCheckBox.IsChecked=_settings.StartMinimized; RefreshLabels(); StatusText.Text="Значения сброшены. Нажми «Сохранить», чтобы применить."; }
+        private void Close_Click(object sender,RoutedEventArgs e)=>Close();
     }
 }

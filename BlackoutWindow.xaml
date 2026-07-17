@@ -1,0 +1,1 @@
+<Window x:Class="BlackScreens.CustomHotkeys.BlackoutWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True" Background="Black" AllowsTransparency="False" Focusable="False"><Grid Background="Black"/></Window>

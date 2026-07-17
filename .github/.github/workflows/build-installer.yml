@@ -1,0 +1,44 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - '**/*.md'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build application
+        shell: pwsh
+        run: msbuild .\BlackScreens.CustomHotkeys.sln /restore /p:Configuration=Release /p:Platform="Any CPU"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Build Setup.exe
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" ".\installer\BlackScreens.CustomHotkeys.iss"'
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackScreens-CustomHotkeys-Setup
+          path: dist/BlackScreens-CustomHotkeys-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Upload portable build
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackScreens-CustomHotkeys-Portable
+          path: bin/Release/BlackScreens.CustomHotkeys.exe
+          if-no-files-found: error
