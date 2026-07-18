@@ -36,7 +36,7 @@ Requirements:
 Run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1
+pwsh -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1
 ```
 
 The installer is created in `dist`.
