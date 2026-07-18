@@ -1,46 +1,80 @@
 # BlackScreens Custom Hotkeys v1.4.1
 
-Community fork of [BlueBird67/BlackScreens](https://github.com/BlueBird67/BlackScreens).
+Форк проекта [BlueBird67/BlackScreens](https://github.com/BlueBird67/BlackScreens) с настраиваемыми горячими клавишами и дополнительными режимами работы с мониторами.
 
-The application places fullscreen black windows over selected displays and supports configurable global hotkeys.
+Приложение позволяет затемнять отдельные мониторы или все экраны сразу, не переводя компьютер в спящий режим.
 
-## Features
+## Возможности
 
-- Separate hotkeys for individual displays
-- Hotkey for all displays
-- Black window mode
-- Black window with temporary brightness reduction through DDC/CI
-- Optional experimental DDC Power Off mode
-- System tray support
-- Start minimized to tray
-- Persistent settings
-- Windows installer
+- отдельные горячие клавиши для каждого монитора;
+- отдельная горячая клавиша для всех экранов;
+- режим полного чёрного окна;
+- режим чёрного окна с временным снижением яркости через DDC/CI;
+- экспериментальный режим DDC Power Off;
+- работа из системного трея;
+- запуск сразу свёрнутым в трей;
+- сохранение настроек между запусками;
+- установщик для Windows.
 
-## Warning
+## Режимы монитора
 
-`DDC Power Off` is experimental. Some monitors may not wake through software after this command and may require a power cycle. Test this mode on each monitor before regular use.
+### Чёрное окно
 
-## Default hotkeys
+Поверх выбранного монитора открывается полноэкранное окно цвета `#000000`. Повторное нажатие горячей клавиши закрывает его.
 
-- All displays: `Ctrl + Alt + F12`
-- Display 1–6: `Alt + 1` through `Alt + 6`
+### Чёрное окно + яркость 0
 
-## Build
+Приложение запоминает текущую яркость монитора, снижает её до минимального значения через DDC/CI и показывает чёрное окно. После повторного нажатия горячей клавиши прежняя яркость восстанавливается.
 
-Requirements:
+### DDC Power Off
 
-- Windows 10/11
-- Visual Studio 2022 Build Tools with .NET Framework 4.8 targeting pack
-- Inno Setup 6
+Экспериментальный режим, который отправляет монитору команду отключения питания через DDC/CI.
 
-Run:
+> [!WARNING]
+> Некоторые мониторы после команды DDC Power Off могут не включиться программно. В таком случае может потребоваться физическая кнопка или полное отключение монитора от питания. Проверяйте этот режим отдельно на каждом мониторе.
+
+## Горячие клавиши по умолчанию
+
+- все мониторы: `Ctrl + Alt + F12`;
+- мониторы 1–6: `Alt + 1` … `Alt + 6`.
+
+Горячие клавиши можно изменить в интерфейсе приложения. Поддерживаются модификаторы `Ctrl`, `Alt`, `Shift` и `Win`.
+
+## Системный трей
+
+Приложение может сворачиваться в область уведомлений и запускаться сразу свёрнутым. Двойной щелчок по значку открывает главное окно. Полный выход доступен через контекстное меню значка.
+
+## Системные требования
+
+Для запуска:
+
+- Windows 10 или Windows 11;
+- .NET Framework 4.8.
+
+Для сборки:
+
+- Visual Studio 2022 Build Tools;
+- .NET Framework 4.8 Targeting Pack;
+- Inno Setup 6;
+- PowerShell 7.
+
+## Сборка установщика
+
+Откройте PowerShell 7 в папке проекта и выполните:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\build-installer.ps1
+```
+
+Или одной командой:
 
 ```powershell
 pwsh -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1
 ```
 
-The installer is created in `dist`.
+Готовый установщик будет создан в папке `dist`.
 
-## License
+## Лицензия
 
-GPL-3.0. Community fork based on BlueBird67/BlackScreens.
+Проект распространяется по лицензии GPL-3.0 и основан на исходном проекте BlueBird67/BlackScreens.
