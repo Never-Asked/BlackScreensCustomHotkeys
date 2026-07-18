@@ -60,14 +60,7 @@
 
 ## Сборка установщика
 
-Откройте PowerShell 7 в папке проекта и выполните:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\scripts\build-installer.ps1
-```
-
-Или одной командой:
+Откройте PowerShell  в папке проекта и выполните:
 
 ```powershell
 pwsh -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1
