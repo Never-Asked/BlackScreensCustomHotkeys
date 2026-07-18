@@ -21,4 +21,4 @@ if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 не найден.' }
 
 & $iscc '.\installer\BlackScreens.CustomHotkeys.iss'
 if ($LASTEXITCODE -ne 0) { throw 'Сборка установщика завершилась с ошибкой.' }
-Write-Host "Готово: $root\dist\BlackScreens-CustomHotkeys-Setup-1.0.0.exe"
+Write-Host "Готово: $root\dist\BlackScreens-CustomHotkeys-Setup-1.4.1.exe"

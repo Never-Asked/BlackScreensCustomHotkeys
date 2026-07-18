@@ -1,5 +1,5 @@
 #define MyAppName "BlackScreens Custom Hotkeys"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.4.1"
 #define MyAppPublisher "Community fork"
 #define MyAppExeName "BlackScreens.CustomHotkeys.exe"
 
